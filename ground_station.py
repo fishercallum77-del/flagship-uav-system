@@ -76,7 +76,9 @@ def validate_telemetry_consistency(previous_telemetry, telemetry):
     expected_time = previous_telemetry["simulation_time"] + 1
 
     if telemetry["simulation_time"] != expected_time:
-        errors.append("Simulation time is not progressing correctly")
+        errors.append(
+            "Simulation time is not progressing correctly"
+        )
 
     return errors
 
@@ -137,7 +139,9 @@ def get_current_uav_status(telemetry_history):
         "flight_state": latest_telemetry["flight_state"],
         "flight_mode": latest_telemetry["flight_mode"],
         "current_waypoint": latest_telemetry["current_waypoint"],
-        "distance_to_waypoint": latest_telemetry["distance_to_waypoint"]
+        "distance_to_waypoint": latest_telemetry[
+            "distance_to_waypoint"
+        ]
     }
 
 
@@ -160,7 +164,8 @@ def calculate_total_distance(telemetry_history):
         ) * 111000
 
         distance = math.sqrt(
-            north_difference ** 2 + east_difference ** 2
+            north_difference ** 2 +
+            east_difference ** 2
         )
 
         total_distance += distance
@@ -183,9 +188,7 @@ def get_mission_summary(telemetry_history):
     starting_battery = first_telemetry["battery"]
     current_battery = latest_telemetry["battery"]
 
-    battery_consumed = (
-        starting_battery - current_battery
-    )
+    battery_consumed = starting_battery - current_battery
 
     highest_altitude = max(
         telemetry["altitude"]
@@ -233,18 +236,13 @@ def analyze_flight_states(telemetry_history):
             }
 
         state_analysis[state]["records"] += 1
-
-        state_analysis[state]["end_time"] = (
-            telemetry["simulation_time"]
-        )
-
-        state_analysis[state]["current_battery"] = (
-            telemetry["battery"]
-        )
-
-        state_analysis[state]["total_speed"] += (
-            telemetry["speed"]
-        )
+        state_analysis[state]["end_time"] = telemetry[
+            "simulation_time"
+        ]
+        state_analysis[state]["current_battery"] = telemetry[
+            "battery"
+        ]
+        state_analysis[state]["total_speed"] += telemetry["speed"]
 
     for state, data in state_analysis.items():
         data["duration"] = (
@@ -295,6 +293,7 @@ def analyze_movement(telemetry_history):
                 turning_events += 1
 
             currently_turning = True
+
         else:
             currently_turning = False
 
@@ -313,10 +312,15 @@ def analyze_waypoints(telemetry_history):
         return None
 
     waypoint_analysis = {}
-    previous_waypoint = telemetry_history[0]["current_waypoint"]
+
+    previous_waypoint = telemetry_history[0][
+        "current_waypoint"
+    ]
 
     for telemetry in telemetry_history[1:]:
-        current_waypoint = telemetry["current_waypoint"]
+        current_waypoint = telemetry[
+            "current_waypoint"
+        ]
 
         if current_waypoint != previous_waypoint:
             waypoint_analysis[previous_waypoint] = {
@@ -326,9 +330,9 @@ def analyze_waypoints(telemetry_history):
                     telemetry["longitude"]
                 ),
                 "battery": telemetry["battery"],
-                "distance_to_waypoint": (
-                    telemetry["distance_to_waypoint"]
-                )
+                "distance_to_waypoint": telemetry[
+                    "distance_to_waypoint"
+                ]
             }
 
         previous_waypoint = current_waypoint
@@ -336,72 +340,235 @@ def analyze_waypoints(telemetry_history):
     return waypoint_analysis
 
 
+def detect_anomalies(telemetry_history):
+    anomalies = []
+
+    minimum_speed = 0
+    maximum_speed = 30
+
+    for telemetry in telemetry_history:
+        if telemetry["speed"] < minimum_speed:
+            anomalies.append({
+                "time": telemetry["simulation_time"],
+                "type": "SPEED_OUT_OF_RANGE",
+                "value": telemetry["speed"]
+            })
+
+        elif telemetry["speed"] > maximum_speed:
+            anomalies.append({
+                "time": telemetry["simulation_time"],
+                "type": "SPEED_OUT_OF_RANGE",
+                "value": telemetry["speed"]
+            })
+
+    return anomalies
+
+
+def generate_events(telemetry_history):
+    events = []
+
+    if not telemetry_history:
+        return events
+
+    previous_telemetry = telemetry_history[0]
+
+    for telemetry in telemetry_history[1:]:
+
+        # Detect flight state changes
+        if telemetry["flight_state"] != previous_telemetry["flight_state"]:
+            events.append({
+                "time": telemetry["simulation_time"],
+                "type": "FLIGHT_STATE_CHANGED",
+                "details": (
+                    f"{previous_telemetry['flight_state']} -> "
+                    f"{telemetry['flight_state']}"
+                ),
+                "data": {
+                    "previous_state": previous_telemetry["flight_state"],
+                    "current_state": telemetry["flight_state"]
+                }
+            })
+
+        # Detect flight mode changes
+        if telemetry["flight_mode"] != previous_telemetry["flight_mode"]:
+            events.append({
+                "time": telemetry["simulation_time"],
+                "type": "FLIGHT_MODE_CHANGED",
+                "details": (
+                    f"{previous_telemetry['flight_mode']} -> "
+                    f"{telemetry['flight_mode']}"
+                ),
+                "data": {
+                    "previous_mode": previous_telemetry["flight_mode"],
+                    "current_mode": telemetry["flight_mode"]
+                }
+            })
+
+        # Detect waypoint changes
+        if telemetry["current_waypoint"] != previous_telemetry["current_waypoint"]:
+            events.append({
+                "time": telemetry["simulation_time"],
+                "type": "WAYPOINT_REACHED",
+                "details": (
+                    f"Waypoint "
+                    f"{previous_telemetry['current_waypoint']}"
+                ),
+                "data": {
+                    "waypoint": previous_telemetry["current_waypoint"],
+                    "latitude": telemetry["latitude"],
+                    "longitude": telemetry["longitude"],
+                    "battery": telemetry["battery"],
+                    "distance_to_waypoint": telemetry[
+                        "distance_to_waypoint"
+                    ]
+                }
+            })
+
+        previous_telemetry = telemetry
+
+    # Convert anomalies into events
+    anomalies = detect_anomalies(telemetry_history)
+
+    for anomaly in anomalies:
+        events.append({
+            "time": anomaly["time"],
+            "type": "ANOMALY_DETECTED",
+            "details": (
+                f"{anomaly['type']}: "
+                f"{anomaly['value']}"
+            ),
+            "data": {
+                "anomaly_type": anomaly["type"],
+                "value": anomaly["value"]
+            }
+        })
+
+    events.sort(
+        key=lambda event: event["time"]
+    )
+
+    return events
+
+
 def display_uav_status(status):
     print()
     print("===== UAV STATUS =====")
-    print(f"Position: {status['latitude']}, {status['longitude']}")
-    print(f"Altitude: {status['altitude']} m")
-    print(f"Speed: {status['speed']} m/s")
-    print(f"Heading: {status['heading']:.2f}°")
-    print(f"Battery: {status['battery']:.1f}%")
-    print(f"Flight State: {status['flight_state']}")
-    print(f"Flight Mode: {status['flight_mode']}")
-    print(f"Current Waypoint: {status['current_waypoint']}")
+
+    print(
+        f"Position: "
+        f"{status['latitude']}, "
+        f"{status['longitude']}"
+    )
+
+    print(
+        f"Altitude: "
+        f"{status['altitude']} m"
+    )
+
+    print(
+        f"Speed: "
+        f"{status['speed']} m/s"
+    )
+
+    print(
+        f"Heading: "
+        f"{status['heading']:.2f}°"
+    )
+
+    print(
+        f"Battery: "
+        f"{status['battery']:.1f}%"
+    )
+
+    print(
+        f"Flight State: "
+        f"{status['flight_state']}"
+    )
+
+    print(
+        f"Flight Mode: "
+        f"{status['flight_mode']}"
+    )
+
+    print(
+        f"Current Waypoint: "
+        f"{status['current_waypoint']}"
+    )
+
     print(
         f"Distance to Waypoint: "
         f"{status['distance_to_waypoint']:.2f} m"
     )
+
     print("======================")
 
 
 telemetry = load_telemetry("telemetry.csv")
 
-print(f"Loaded telemetry records: {len(telemetry)}")
+print(
+    f"Loaded telemetry records: "
+    f"{len(telemetry)}"
+)
 
-current_status = get_current_uav_status(telemetry)
+current_status = get_current_uav_status(
+    telemetry
+)
 
 display_uav_status(current_status)
 
-mission_summary = get_mission_summary(telemetry)
+mission_summary = get_mission_summary(
+    telemetry
+)
 
 print()
 print("===== MISSION SUMMARY =====")
+
 print(
     f"Telemetry Records: "
     f"{mission_summary['telemetry_records']}"
 )
+
 print(
     f"Mission Duration: "
     f"{mission_summary['mission_duration']} seconds"
 )
+
 print(
     f"Starting Battery: "
     f"{mission_summary['starting_battery']:.1f}%"
 )
+
 print(
     f"Current Battery: "
     f"{mission_summary['current_battery']:.1f}%"
 )
+
 print(
     f"Battery Consumed: "
     f"{mission_summary['battery_consumed']:.1f}%"
 )
+
 print(
     f"Highest Altitude: "
     f"{mission_summary['highest_altitude']:.1f} m"
 )
+
 print(
     f"Total Distance: "
     f"{mission_summary['total_distance']:.1f} m"
 )
+
 print(
     f"Current Waypoint: "
     f"{mission_summary['current_waypoint']}"
 )
+
 print("==========================")
 
 
-flight_state_analysis = analyze_flight_states(telemetry)
+flight_state_analysis = analyze_flight_states(
+    telemetry
+)
 
 print()
 print("===== FLIGHT STATE ANALYSIS =====")
@@ -409,11 +576,17 @@ print("===== FLIGHT STATE ANALYSIS =====")
 for state, data in flight_state_analysis.items():
     print()
     print(state)
-    print(f"Duration: {data['duration']} seconds")
+
+    print(
+        f"Duration: "
+        f"{data['duration']} seconds"
+    )
+
     print(
         f"Average Speed: "
         f"{data['average_speed']:.2f} m/s"
     )
+
     print(
         f"Battery Consumed: "
         f"{data['battery_consumed']:.2f}%"
@@ -423,38 +596,49 @@ print()
 print("=================================")
 
 
-movement_analysis = analyze_movement(telemetry)
+movement_analysis = analyze_movement(
+    telemetry
+)
 
 print()
 print("===== MOVEMENT ANALYSIS =====")
+
 print(
     f"Total Distance: "
     f"{movement_analysis['total_distance']:.1f} m"
 )
+
 print(
     f"Average Speed: "
     f"{movement_analysis['average_speed']:.2f} m/s"
 )
+
 print(
     f"Maximum Speed: "
     f"{movement_analysis['maximum_speed']:.2f} m/s"
 )
+
 print(
     f"Average Altitude: "
     f"{movement_analysis['average_altitude']:.2f} m"
 )
+
 print(
     f"Maximum Altitude: "
     f"{movement_analysis['maximum_altitude']:.2f} m"
 )
+
 print(
     f"Turning Events: "
     f"{movement_analysis['turning_events']}"
 )
+
 print("============================")
 
 
-waypoint_analysis = analyze_waypoints(telemetry)
+waypoint_analysis = analyze_waypoints(
+    telemetry
+)
 
 print()
 print("===== WAYPOINT ANALYSIS =====")
@@ -463,18 +647,98 @@ if waypoint_analysis:
     for waypoint, data in waypoint_analysis.items():
         print()
         print(f"Waypoint {waypoint}")
-        print(f"Reached At: {data['reached_at']} seconds")
+
+        print(
+            f"Reached At: "
+            f"{data['reached_at']} seconds"
+        )
+
         print(
             f"Position: "
             f"{data['position'][0]}, "
             f"{data['position'][1]}"
         )
-        print(f"Battery: {data['battery']:.1f}%")
+
+        print(
+            f"Battery: "
+            f"{data['battery']:.1f}%"
+        )
+
         print(
             f"Distance to Waypoint: "
             f"{data['distance_to_waypoint']:.2f} m"
         )
+
 else:
-    print("No waypoint transitions detected.")
+    print(
+        "No waypoint transitions detected."
+    )
 
 print("=============================")
+
+
+anomalies = detect_anomalies(
+    telemetry
+)
+
+print()
+print("===== ANOMALY ANALYSIS =====")
+
+if anomalies:
+    for anomaly in anomalies:
+        print()
+        print(
+            f"Time: "
+            f"{anomaly['time']} seconds"
+        )
+
+        print(
+            f"Type: "
+            f"{anomaly['type']}"
+        )
+
+        print(
+            f"Value: "
+            f"{anomaly['value']}"
+        )
+
+else:
+    print("No anomalies detected.")
+
+print("============================")
+
+
+events = generate_events(
+    telemetry
+)
+
+print()
+print("===== MISSION EVENTS =====")
+
+if events:
+    for event in events:
+        print()
+        print(
+            f"Time: "
+            f"{event['time']} seconds"
+        )
+
+        print(
+            f"Type: "
+            f"{event['type']}"
+        )
+
+        print(
+            f"Details: "
+            f"{event['details']}"
+        )
+
+        print(
+            f"Data: "
+            f"{event['data']}"
+        )
+
+else:
+    print("No mission events detected.")
+
+print("==========================")
