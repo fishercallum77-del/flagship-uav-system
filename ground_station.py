@@ -1,5 +1,6 @@
 import csv
 import math
+import database
 
 
 def parse_telemetry(telemetry):
@@ -374,7 +375,6 @@ def generate_events(telemetry_history):
 
     for telemetry in telemetry_history[1:]:
 
-        # Detect flight state changes
         if telemetry["flight_state"] != previous_telemetry["flight_state"]:
             events.append({
                 "time": telemetry["simulation_time"],
@@ -389,7 +389,6 @@ def generate_events(telemetry_history):
                 }
             })
 
-        # Detect flight mode changes
         if telemetry["flight_mode"] != previous_telemetry["flight_mode"]:
             events.append({
                 "time": telemetry["simulation_time"],
@@ -404,7 +403,6 @@ def generate_events(telemetry_history):
                 }
             })
 
-        # Detect waypoint changes
         if telemetry["current_waypoint"] != previous_telemetry["current_waypoint"]:
             events.append({
                 "time": telemetry["simulation_time"],
@@ -426,7 +424,6 @@ def generate_events(telemetry_history):
 
         previous_telemetry = telemetry
 
-    # Convert anomalies into events
     anomalies = detect_anomalies(telemetry_history)
 
     for anomaly in anomalies:
@@ -504,6 +501,16 @@ def display_uav_status(status):
 
 
 telemetry = load_telemetry("telemetry.csv")
+
+database.create_database(
+    "ground_station.db"
+)
+
+for record in telemetry:
+    database.insert_telemetry(
+        "ground_station.db",
+        record
+    )
 
 print(
     f"Loaded telemetry records: "
@@ -711,6 +718,12 @@ print("============================")
 events = generate_events(
     telemetry
 )
+
+for event in events:
+    database.insert_event(
+        "ground_station.db",
+        event
+    )
 
 print()
 print("===== MISSION EVENTS =====")
