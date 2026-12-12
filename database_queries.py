@@ -66,6 +66,10 @@ events = database.get_all_events(
     "ground_station.db"
 )
 
+telemetry = database.get_telemetry(
+    "ground_station.db"
+)
+
 
 # ==========================================
 # DISPLAY RAW HISTORICAL EVENTS
@@ -154,3 +158,123 @@ def display_mission_timeline(events):
 # ==========================================
 
 display_mission_timeline(events)
+
+def build_combined_timeline(telemetry, events):
+
+    timeline = []
+
+    # Add telemetry records
+
+    for record in telemetry:
+
+        entry = {
+            "time": record[1],
+            "type": "TELEMETRY",
+            "latitude": record[2],
+            "longitude": record[3],
+            "altitude": record[4],
+            "speed": record[5],
+            "battery": record[6],
+            "heading": record[7],
+            "flight_state": record[10],
+            "flight_mode": record[11]
+        }
+
+        timeline.append(entry)
+
+    # Add historical events
+
+    for event in events:
+
+        entry = {
+            "time": event[0],
+            "type": "EVENT",
+            "details": event[2],
+            "event_type": event[1],
+            "data": json.loads(event[3])
+        }
+
+        timeline.append(entry)
+
+    # Sort all records chronologically
+
+    timeline.sort(
+        key=lambda entry: entry["time"]
+    )
+
+    return timeline
+
+
+def generate_reconstruction_summary(timeline):
+
+    telemetry_records = []
+    mission_events = []
+
+    for entry in timeline:
+
+        if entry["type"] == "TELEMETRY":
+
+            telemetry_records.append(entry)
+
+        elif entry["type"] == "EVENT":
+
+            mission_events.append(entry)
+
+    summary = {
+        "total_records": len(telemetry_records),
+        "total_events": len(mission_events),
+        "mission_start": telemetry_records[0]["time"],
+        "mission_end": telemetry_records[-1]["time"],
+        "start_position": (
+            telemetry_records[0]["latitude"],
+            telemetry_records[0]["longitude"]
+        ),
+        "end_position": (
+            telemetry_records[-1]["latitude"],
+            telemetry_records[-1]["longitude"]
+        ),
+        "chronological": all(
+            timeline[i]["time"] <= timeline[i + 1]["time"]
+            for i in range(len(timeline) - 1)
+        )
+    }
+
+    return summary
+
+def display_combined_timeline(timeline):
+    print("\n==== Combined Mission Reconstruction ====")
+
+    for entry in timeline:
+
+        if entry["type"] == "TELEMETRY":
+
+            print(
+                f"T+{entry['time']:.0f}s | TELEMETRY | "
+                f"Altitude: {entry['altitude']:.1f}m | "
+                f"Speed: {entry['speed']:.1f}m/s | "
+                f"Battery: {entry['battery']:.2f}% | "
+                f"Heading: {entry['heading']:.1f}° | "
+            )
+
+        elif entry["type"] == "EVENT":
+
+            print(
+                f"T+{entry['time']:.0f}s | EVENT | "
+                f"{entry['event_type']} | "
+                f"{entry['details']} | "
+            )
+
+combined_timeline = build_combined_timeline(
+    telemetry,
+    events
+)
+
+display_combined_timeline(combined_timeline)
+reconstruction_summary = generate_reconstruction_summary(
+    combined_timeline
+)
+
+print("\n==== Mission Reconstruction Summary ====")
+
+for key, value in reconstruction_summary.items():
+    print(f"{key}: {value}")
