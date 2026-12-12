@@ -151,6 +151,7 @@ def get_telemetry_after_time(filename, start_time, limit):
 
     return rows
 
+
 def get_mission_performance(filename):
     connection = sqlite3.connect(filename)
     cursor = connection.cursor()
@@ -197,3 +198,61 @@ def get_mission_performance(filename):
         "battery_consumed": result[5] - result[6],
         "event_count": result[7]
     }
+
+
+def get_all_events(filename):
+    connection = sqlite3.connect(filename)
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT
+            time,
+            type,
+            details,
+            data
+        FROM events
+        ORDER BY time ASC
+    """)
+
+    rows = cursor.fetchall()
+    connection.close()
+
+    return rows
+
+def display_mission_timeline(events):
+    print("\n==== Misstion Timeline ====")
+
+    for event in events:
+        event_time = event[0]
+        event_type = event[1]
+        event_details = event[2]
+        event_data = json.loads(event[3])
+
+        print(f"\nT+{event_time:.0f}s | {event_type}")
+
+        if event_type == "FLIGHT_STATE_CHANGED":
+            print(
+                f"Flight State: "
+                f"{event_data['previous_state']} -> "
+            )
+
+        elif event_type == "FLIGHT_MODE_CHANGED":
+            print(
+                f"Flight Mode: "
+                f"{event_data['previous_mode']} -> "
+                f"{event_data['current_mode']}"
+            )
+
+        elif event_type == "WAYPOINT_REACHED":
+            print(f"Waypoint: {event_data['waypoint']}")
+            print(
+                f"Position: "
+                f"{event_data['latitude']:.6f}, "
+                f"{event_data['longitude']:.6f}"
+            )
+            print(f"Battery: {event_data['battery']:.2f}%")
+            print(
+                f"Distance from waypoint: "
+                f"{event_data['distance_to_waypoint']:.2f}m"
+            )
+        print(f"Event Details: {event_details}")
