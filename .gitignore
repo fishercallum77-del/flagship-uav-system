@@ -1,2 +1,8 @@
 ground_station.db
 __pycache__/
+backups/database.py
+backups/database_queries.py
+backups/ground_station.py
+backups/telemetry.csv
+backups/uav_simulator.py
+Microsoft/Windows/PowerShell/ModuleAnalysisCache
