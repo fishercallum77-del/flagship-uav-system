@@ -12,7 +12,8 @@ This version does not connect to a live aircraft.
 import sys
 import pyqtgraph as pg
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QPushButton,
@@ -22,7 +23,12 @@ from PySide6.QtWidgets import (
 # This import supports launching the file directly:
 # .\.venv\Scripts\python.exe gui\main.py
 from mission_service import MissionService
-from database import get_all_events, get_telemetry_history
+from database import (
+    get_all_events,
+    get_telemetry,
+    get_telemetry_history,
+)
+from geospatial_map import create_mission_map
 
 
 APP_NAME = "ORION"
@@ -162,7 +168,7 @@ class MainWindow(QMainWindow):
         title_area.addWidget(title)
         title_area.addWidget(subtitle)
 
-        self.system_status_label = QLabel("● SYSTEM INITIALISED")
+        self.system_status_label = QLabel("â— SYSTEM INITIALISED")
         self.system_status_label.setObjectName("systemStatus")
 
         layout.addLayout(title_area)
@@ -204,13 +210,13 @@ class MainWindow(QMainWindow):
             "SELECTED MISSION", "None", "No mission selected"
         )
         self.telemetry_card = DashboardCard(
-            "TELEMETRY RECORDS", "—", "Awaiting database connection"
+            "TELEMETRY RECORDS", "â€”", "Awaiting database connection"
         )
         self.duration_card = DashboardCard(
-            "MISSION DURATION", "—", "No mission loaded"
+            "MISSION DURATION", "â€”", "No mission loaded"
         )
         self.events_card = DashboardCard(
-            "MISSION EVENTS", "—", "No events loaded"
+            "MISSION EVENTS", "â€”", "No events loaded"
         )
 
         cards = (
@@ -247,11 +253,32 @@ class MainWindow(QMainWindow):
 
     def create_map_panel(self):
         panel = self.create_panel("GEOSPATIAL DISPLAY")
-        self.map_label = QLabel("MISSION MAP\n\nWaiting for mission data")
-        self.map_label.setObjectName("placeholderText")
-        self.map_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.map_label.setMinimumHeight(100)
-        panel.layout().addWidget(self.map_label, 1)
+
+        self.map_view = QWebEngineView()
+        self.map_view.setMinimumHeight(300)
+        self.map_view.setHtml("""
+            <!DOCTYPE html>
+            <html>
+                <body style="
+                    margin: 0;
+                    background-color: #10151D;
+                    color: #E6EDF3;
+                    font-family: Segoe UI, sans-serif;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    height: 100vh;
+                    text-align: center;
+                ">
+                    <div>
+                        <h3>ORION GEOSPATIAL DISPLAY</h3>
+                        <p>Waiting for mission data...</p>
+                    </div>
+                </body>
+            </html>
+        """)
+
+        panel.layout().addWidget(self.map_view, 1)
         return panel
 
     def create_uav_panel(self):
@@ -271,7 +298,7 @@ class MainWindow(QMainWindow):
             name_label = QLabel(name)
             name_label.setObjectName("statusName")
 
-            value_label = QLabel("—")
+            value_label = QLabel("â€”")
             value_label.setObjectName("statusValue")
             value_label.setMinimumHeight(24)
             value_label.setAlignment(
@@ -438,13 +465,13 @@ class MainWindow(QMainWindow):
 
             for mission in missions:
                 mission_id = mission[0]
-                display_name = f"Mission {mission_id} — {mission[2]}"
+                display_name = f"Mission {mission_id} â€” {mission[2]}"
                 self.mission_selector.addItem(display_name, mission_id)
 
             self.mission_selector.blockSignals(False)
 
             self.database_status_label.setText(
-                f"CONNECTED — {len(missions)} MISSION(S)"
+                f"CONNECTED â€” {len(missions)} MISSION(S)"
             )
 
             if missions:
@@ -458,7 +485,7 @@ class MainWindow(QMainWindow):
         except Exception as error:
             self.mission_selector.blockSignals(False)
             self.database_status_label.setText("CONNECTION ERROR")
-            self.system_status_label.setText("● DATABASE ERROR")
+            self.system_status_label.setText("â— DATABASE ERROR")
             self.show_no_mission(str(error))
 
     def on_mission_selected(self, index):
@@ -481,10 +508,13 @@ class MainWindow(QMainWindow):
             history = get_telemetry_history(
                 self.mission_service.database_file, mission_id
             )
-            self.update_dashboard(data, events, history)
+            track = get_telemetry(
+                self.mission_service.database_file, mission_id
+            )
+            self.update_dashboard(data, events, history, track)
 
         except Exception as error:
-            self.system_status_label.setText("● MISSION LOAD ERROR")
+            self.system_status_label.setText("â— MISSION LOAD ERROR")
             self.show_no_mission(str(error))
 
     def update_telemetry_graphs(self, history):
@@ -510,7 +540,7 @@ class MainWindow(QMainWindow):
             times, batteries, pen=pg.mkPen("#E6B450", width=2)
         )
 
-    def update_dashboard(self, data, events, history):
+    def update_dashboard(self, data, events, history, track):
         mission = data["mission"]
         performance = data["performance"]
         telemetry = data["latest_telemetry"]
@@ -554,23 +584,18 @@ class MainWindow(QMainWindow):
         )
         self.status_values["ALTITUDE"].setText(f"{altitude:.1f} m")
         self.status_values["SPEED"].setText(f"{speed:.1f} m/s")
-        self.status_values["HEADING"].setText(f"{heading:.1f}°")
+        self.status_values["HEADING"].setText(f"{heading:.1f}Â°")
         self.status_values["BATTERY"].setText(f"{battery:.1f}%")
         self.status_values["FLIGHT STATE"].setText(str(flight_state))
         self.status_values["FLIGHT MODE"].setText(str(flight_mode))
 
-        self.uav_state_label.setText(f"● {flight_state} — {flight_mode}")
+        self.uav_state_label.setText(f"â— {flight_state} â€” {flight_mode}")
         self.uav_state_label.setObjectName("activeStatus")
         self.uav_state_label.style().unpolish(self.uav_state_label)
         self.uav_state_label.style().polish(self.uav_state_label)
 
-        self.map_label.setText(
-            "LATEST RECORDED UAV POSITION\n\n"
-            f"Latitude:  {latitude:.6f}\n"
-            f"Longitude: {longitude:.6f}\n\n"
-            f"Altitude: {altitude:.1f} m   Heading: {heading:.1f}°\n\n"
-            "Map visualisation is the next development step."
-        )
+        map_html = create_mission_map(track)
+        self.map_view.setHtml(map_html, QUrl("https://localhost/"))
 
         self.update_telemetry_graphs(history)
 
@@ -585,20 +610,46 @@ class MainWindow(QMainWindow):
         else:
             self.timeline_list.addItem("No events recorded.")
 
-        self.system_status_label.setText("● MISSION DATA LOADED")
+        self.system_status_label.setText("â— MISSION DATA LOADED")
 
     def show_no_mission(self, message):
-        self.mission_card.value_label.setText("—")
+        self.mission_card.value_label.setText("â€”")
         self.mission_card.description_label.setText(message)
-        self.telemetry_card.value_label.setText("—")
-        self.duration_card.value_label.setText("—")
-        self.events_card.value_label.setText("—")
+        self.telemetry_card.value_label.setText("â€”")
+        self.duration_card.value_label.setText("â€”")
+        self.events_card.value_label.setText("â€”")
 
         for label in self.status_values.values():
-            label.setText("—")
+            label.setText("â€”")
 
         self.uav_state_label.setText("NO MISSION DATA")
-        self.map_label.setText(f"MISSION MAP\n\n{message}")
+        safe_message = (
+            str(message)
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        )
+        self.map_view.setHtml(f"""
+            <!DOCTYPE html>
+            <html>
+                <body style="
+                    margin: 0;
+                    background-color: #10151D;
+                    color: #E6EDF3;
+                    font-family: Segoe UI, sans-serif;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    height: 100vh;
+                    text-align: center;
+                ">
+                    <div>
+                        <h3>ORION GEOSPATIAL DISPLAY</h3>
+                        <p>{safe_message}</p>
+                    </div>
+                </body>
+            </html>
+        """)
         self.update_telemetry_graphs([])
         self.timeline_list.clear()
 
