@@ -26,7 +26,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-DATABASE_FILE = PROJECT_ROOT / "ground_station.db"
+DATABASE_FILE = PROJECT_ROOT / "ground_station_public.db"
 
 # Make the project root available for importing database.py.
 if str(PROJECT_ROOT) not in sys.path:
