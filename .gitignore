@@ -1,8 +1,17 @@
+# Local databases
 ground_station.db
+ground_station_public.db
+
+# Original local telemetry
+telemetry.csv
+
+# Python environment and cache
 __pycache__/
-backups/database.py
-backups/database_queries.py
-backups/ground_station.py
-backups/telemetry.csv
-backups/uav_simulator.py
-Microsoft/Windows/PowerShell/ModuleAnalysisCache
+.venv/
+
+# Local machine files and backups
+Microsoft/
+backups/
+# Local coordinate transformation script
+relocate_telemetry.py
+relocate_telemetry.py
